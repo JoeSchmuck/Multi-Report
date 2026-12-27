@@ -533,6 +533,13 @@ External_SMART_Testing="enable"		# When set to "enable" it will check if 'drive_
 External_Script_Name="$SCRIPT_DIR/drive_selftest.sh"	# Default setting is "$SCRIPT_DIR/drive_selftest.sh"
 Override_SMART_Disabled="disable"				# This will enable S.M.A.R.T. for any drive which supports S.M.A.R.T. but was Disabled.  It will return the drive to it's previous state.
 
+###### OPTIONAL NOTIFICATION ADD-ON ######
+### Runs a user supplied add-on script after a report is generated, passing the report's
+### CRITICAL and WARNING entries.  The add-on script is responsible for sending notifications
+### (Gotify, ntfy, Discord, Slack, webhook, etc.).  Multi-Report does not require it to exist.
+External_Notification="disable"		# When set to "enable" it will check if External_Notify_Script is present and run it.
+External_Notify_Script="$SCRIPT_DIR/multi_report_notify.sh"	# Default setting is "$SCRIPT_DIR/multi_report_notify.sh"
+
 ###### IGNORE LOCK ######
 # LOCATED ONLY IN THE SCRIPT, NOT THE CONFIG FILE BECAUSE THIS VALUE IS REQUIRED BEFORE READING THE EXTERNAL CONFIG FILE.
 Ignore_Lock="disable"				# Ignore_Lock when set to "enable" will ignore checking for multiple instances of multi_report.sh running. Default = "disable"
@@ -4364,6 +4371,51 @@ if [[ $Debug_Steps == "true" ]]; then echo "get_sendemail" | tee -a /tmp/multi_r
 	fi
 
 	}
+
+########## EXTERNAL NOTIFICATION ADD-ON ##########
+# Runs an optional user supplied script after the report has been generated.
+# Passes the CRITICAL / WARNING log entries and a title via environment variables:
+#   MR_NOTIFY_HOST, MR_NOTIFY_SUBJECT, MR_NOTIFY_STATUS (critical|warning|normal),
+#   MR_NOTIFY_CRITICAL_FILE, MR_NOTIFY_WARNING_FILE (HTML fragments, may be empty)
+# The add-on is responsible for all notification delivery.  Failures are ignored.
+run_external_notification () {
+if [[ $Debug_Steps == "true" ]]; then echo "run_external_notification" | tee -a /tmp/multi_report_debug.txt; fi
+	if [[ "$External_Notification" != "enable" ]]; then return 0; fi
+	if [[ ! -f "$External_Notify_Script" ]]; then
+		echo "External Notification script not found: $External_Notify_Script" | tee -a /tmp/multi_report_debug.txt
+		return 0
+	fi
+
+	local notify_status="normal"
+	local notify_subject="$Subject_Line_Normal"
+	if [[ -n "$logfile_critical" ]]; then
+		notify_status="critical"
+		notify_subject="$Subject_Line_Critical"
+	elif [[ -n "$logfile_warning" ]]; then
+		notify_status="warning"
+		notify_subject="$Subject_Line_Warning"
+	fi
+	if [[ "$Monitor" == "true" ]]; then
+		notify_subject="${host} -> ALERT"
+	fi
+
+	local notify_dir="/tmp/${tempfilepath}multi_report_notify"
+	mkdir -p "$notify_dir"
+	printf '%s' "$logfile_critical" > "$notify_dir/critical.html"
+	printf '%s' "$logfile_warning" > "$notify_dir/warning.html"
+
+	echo "Running External Notification script: $External_Notify_Script" | tee -a /tmp/multi_report_debug.txt
+	if ! MR_NOTIFY_HOST="$host" \
+		MR_NOTIFY_SUBJECT="$notify_subject" \
+		MR_NOTIFY_STATUS="$notify_status" \
+		MR_NOTIFY_CRITICAL_FILE="$notify_dir/critical.html" \
+		MR_NOTIFY_WARNING_FILE="$notify_dir/warning.html" \
+		/bin/bash "$External_Notify_Script"; then
+		echo "External Notification script returned an error (ignored)." | tee -a /tmp/multi_report_debug.txt
+	fi
+	rm -rf "$notify_dir"
+	return 0
+}
 
 create_Email () {
 if [[ $Debug_Steps == "true" ]]; then echo "create_Email" | tee -a /tmp/multi_report_debug.txt; fi
@@ -9547,6 +9599,8 @@ if [[ $Debug_Steps == "true" ]]; then echo "update_config_file" | tee -a /tmp/mu
 		if [[ "$Use_multi_report_config_values" == "false" ]]; then Use_multi_report_config_values="disable"; fi
 		if [[ "$External_SMART_Testing" == "true" ]]; then External_SMART_Testing="enable"; fi
 		if [[ "$External_SMART_Testing" == "false" ]]; then External_SMART_Testing="disable"; fi
+		if [[ "$External_Notification" == "true" ]]; then External_Notification="enable"; fi
+		if [[ "$External_Notification" == "false" ]]; then External_Notification="disable"; fi
 		
 		# version 3.16 - Changing variable name.
 		if [[ "$DriveSCAMCheck" != "" ]]; then DriveFARMCheck=$DriveSCAMCheck; fi
@@ -9611,6 +9665,13 @@ if [[ $Debug_Steps == "true" ]]; then echo "update_config_file" | tee -a /tmp/mu
 		echo 'External_SMART_Testing="'$External_SMART_Testing'"			# When set to "enable" it will check if External_Script_Name file is present and run it.'
 		echo 'External_Script_Name="'$External_Script_Name'"	# Default setting is "$SCRIPT_DIR/drive_selftest.sh"'
 		echo 'Override_SMART_Disabled="'$Override_SMART_Disabled'"				# This will enable S.M.A.R.T. for any drive which supports S.M.A.R.T. but was Disabled.  It will return that drive to the previous state.'
+		echo " "
+		echo "###### OPTIONAL NOTIFICATION ADD-ON ######"
+		echo "### Runs a user supplied add-on script after a report is generated, passing the report's"
+		echo "### CRITICAL and WARNING entries.  The add-on script is responsible for sending notifications"
+		echo "### (Gotify, ntfy, Discord, Slack, webhook, etc.).  Multi-Report does not require it to exist."
+		echo 'External_Notification="'$External_Notification'"		# When set to "enable" it will check if External_Notify_Script is present and run it.'
+		echo 'External_Notify_Script="'$External_Notify_Script'"	# Default setting is "$SCRIPT_DIR/multi_report_notify.sh"'
 		echo " "
 		echo "###### SCRIPT UPDATE -- Ensure you understand these options."
 		echo 'Check_For_Updates_Day_of_Week="'$Check_For_Updates_Day_of_Week'"		# Will only check for an update on this day of the week.  Default = "Mon" ("Tue","Wed","Thu","Fri","Sat","Sun","All","Month")'
@@ -15749,6 +15810,11 @@ if [[ $Email_On_Alarm_Only_And_Attachments == "enable" ]] && [[ $Attach_Files1 =
 		create_Email
 #		echo "Email Sent"
 		echo "Email sent to "$Email
+fi
+
+# Run optional external notification add-on (skipped for -s statistics only runs).
+if [[ "$1" != "-s" && "$2" != "-s" ]]; then
+	run_external_notification
 fi
 
 #smart_selftest Long 	# Run Long HDD/SSD SMART Tests
