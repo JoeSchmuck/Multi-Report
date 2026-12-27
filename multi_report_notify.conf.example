@@ -1,0 +1,69 @@
+# Multi-Report External Notification Add-On configuration (BETA)
+#
+# Copy this file to multi_report_notify.conf (in the same directory as
+# multi_report_notify.sh) and uncomment/edit the profiles you want.
+#
+# Installation: copy both multi_report_notify.sh and this file into the same
+# directory as multi_report.txt manually.  Multi-Report's automatic update only
+# downloads the main script (and PDFs/changelog), not this add-on.
+#
+# This config file is sourced by bash; keep it writable only by root (chmod 600)
+# and don't put untrusted values in it.
+#
+# Enable the hook in multi_report_config.txt:
+#   External_Notification="enable"
+#   External_Notify_Script="$SCRIPT_DIR/multi_report_notify.sh"
+#
+# Each profile needs a Provider and any fields for that provider.
+# Profiles are numbered 1..50; gaps are fine.
+# Common optional fields:
+#   Notify_N_Name          friendly name used in logs
+#   Notify_N_MinSeverity   warning (default; sends critical + warning) | critical
+#   Notify_N_Priority      provider priority (defaults: gotify 8 critical / 5 warning,
+#                          ntfy 5 / 3, webhook 8)
+#
+# Only CRITICAL / WARNING entries are sent.  "All is Good" runs send nothing.
+
+# ---- Gotify ----------------------------------------------------------------
+#Notify_1_Name="Phone (Gotify)"
+#Notify_1_Provider="gotify"
+#Notify_1_URL="http://192.168.1.10:8089"
+#Notify_1_Token="YOUR_GOTIFY_APP_TOKEN"
+#Notify_1_Priority="8"
+#Notify_1_MinSeverity="warning"
+
+# ---- ntfy ------------------------------------------------------------------
+# WARNING: on public ntfy.sh use a private/unguessable topic AND preferably an
+# access token; a guessable public topic exposes alert details (drive serials,
+# pool names, temps) to anyone subscribed to that topic.
+#Notify_2_Name="Phone (ntfy)"
+#Notify_2_Provider="ntfy"
+#Notify_2_URL="https://ntfy.sh"
+#Notify_2_Topic="CHANGE-ME-private-unguessable-topic"
+#Notify_2_Token=""                 # optional Bearer access token for protected topics
+#Notify_2_Tags="warning,floppy_disk"
+#Notify_2_Priority="4"
+#Notify_2_MinSeverity="warning"
+
+# ---- Slack incoming webhook ------------------------------------------------
+#Notify_3_Name="Slack #truenas"
+#Notify_3_Provider="slack"
+#Notify_3_URL="https://hooks.slack.com/services/XXX/YYY/ZZZ"
+#Notify_3_MinSeverity="warning"
+
+# ---- Discord webhook -------------------------------------------------------
+#Notify_4_Name="Discord #alerts"
+#Notify_4_Provider="discord"
+#Notify_4_URL="https://discord.com/api/webhooks/XXX/YYY"
+#Notify_4_MinSeverity="critical"
+
+# ---- Generic JSON webhook --------------------------------------------------
+# POSTs JSON: {"source":"Multi-Report","host":...,"subject":...,"status":...,
+#              "priority":...,"message":"..."}
+# Optional Token sends "Authorization: Bearer <token>".
+#Notify_5_Name="Home Assistant webhook"
+#Notify_5_Provider="webhook"
+#Notify_5_URL="http://192.168.1.10:8123/api/webhook/multi_report"
+#Notify_5_Token=""
+#Notify_5_Priority="8"
+#Notify_5_MinSeverity="warning"
