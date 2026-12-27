@@ -533,7 +533,7 @@ External_SMART_Testing="enable"		# When set to "enable" it will check if 'drive_
 External_Script_Name="$SCRIPT_DIR/drive_selftest.sh"	# Default setting is "$SCRIPT_DIR/drive_selftest.sh"
 Override_SMART_Disabled="disable"				# This will enable S.M.A.R.T. for any drive which supports S.M.A.R.T. but was Disabled.  It will return the drive to it's previous state.
 
-###### OPTIONAL NOTIFICATION ADD-ON ######
+###### OPTIONAL NOTIFICATION ADD-ON (BETA) ######
 ### Runs a user supplied add-on script after a report is generated, passing the report's
 ### CRITICAL and WARNING entries.  The add-on script is responsible for sending notifications
 ### (Gotify, ntfy, Discord, Slack, webhook, etc.).  Multi-Report does not require it to exist.
@@ -9666,7 +9666,7 @@ if [[ $Debug_Steps == "true" ]]; then echo "update_config_file" | tee -a /tmp/mu
 		echo 'External_Script_Name="'$External_Script_Name'"	# Default setting is "$SCRIPT_DIR/drive_selftest.sh"'
 		echo 'Override_SMART_Disabled="'$Override_SMART_Disabled'"				# This will enable S.M.A.R.T. for any drive which supports S.M.A.R.T. but was Disabled.  It will return that drive to the previous state.'
 		echo " "
-		echo "###### OPTIONAL NOTIFICATION ADD-ON ######"
+		echo "###### OPTIONAL NOTIFICATION ADD-ON (BETA) ######"
 		echo "### Runs a user supplied add-on script after a report is generated, passing the report's"
 		echo "### CRITICAL and WARNING entries.  The add-on script is responsible for sending notifications"
 		echo "### (Gotify, ntfy, Discord, Slack, webhook, etc.).  Multi-Report does not require it to exist."
@@ -15812,8 +15812,10 @@ if [[ $Email_On_Alarm_Only_And_Attachments == "enable" ]] && [[ $Attach_Files1 =
 		echo "Email sent to "$Email
 fi
 
-# Run optional external notification add-on (skipped for -s statistics only runs).
-if [[ "$1" != "-s" && "$2" != "-s" ]]; then
+# Run optional external notification add-on using the same eligibility as the
+# email block above: normal report runs, and Monitor runs when the monitor
+# email is triggered.  Statistics-only (-s) normal runs skip it.
+if { [[ "$1" != "-s" && "$2" != "-s" ]] && [[ $Monitor == "false" ]]; } || [[ $Monitor_Send_Email == "true" ]]; then
 	run_external_notification
 fi
 

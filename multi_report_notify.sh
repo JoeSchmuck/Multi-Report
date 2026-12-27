@@ -1,6 +1,6 @@
 #!/bin/bash
-# Multi-Report External Notification Add-On
-# Version 1.00
+# Multi-Report External Notification Add-On (BETA)
+# Version 0.10
 #
 # Optional companion script for Multi-Report.  When
 #   External_Notification="enable"
@@ -61,14 +61,22 @@ syntax and examples (Gotify, ntfy, Slack, Discord, generic webhook).
 EOF
 }
 
+need_value () {
+	if [[ -z "${2:-}" ]]; then
+		echo "Option $1 requires a value" >&2
+		usage >&2
+		exit 2
+	fi
+}
+
 while [[ $# -gt 0 ]]; do
 	case "$1" in
-		--config)        CONFIG_FILE="$2"; shift 2 ;;
-		--host)          HOST="$2"; shift 2 ;;
-		--subject)       SUBJECT="$2"; shift 2 ;;
-		--status)        STATUS="$2"; shift 2 ;;
-		--critical-file) CRITICAL_FILE="$2"; shift 2 ;;
-		--warning-file)  WARNING_FILE="$2"; shift 2 ;;
+		--config)        need_value "$@"; CONFIG_FILE="$2"; shift 2 ;;
+		--host)          need_value "$@"; HOST="$2"; shift 2 ;;
+		--subject)       need_value "$@"; SUBJECT="$2"; shift 2 ;;
+		--status)        need_value "$@"; STATUS="$2"; shift 2 ;;
+		--critical-file) need_value "$@"; CRITICAL_FILE="$2"; shift 2 ;;
+		--warning-file)  need_value "$@"; WARNING_FILE="$2"; shift 2 ;;
 		--dry-run)       DRY_RUN="true"; shift ;;
 		--help|-h)       usage; exit 0 ;;
 		*)               echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -80,24 +88,35 @@ log_msg () {
 }
 
 # Convert a Multi-Report HTML log fragment to plain text, one entry per line.
+# Uses python3 (already required by Multi-Report) so HTML tags/entities are
+# handled without mangling literal text like "temp < 50 and > 40".
 html_to_text () {
 	local file="$1"
 	if [[ -z "$file" || ! -s "$file" ]]; then return 0; fi
-	sed -E \
-		-e 's/<[bB][rR][[:space:]]*\/?>/\
-/g' \
-		-e 's/<[^>]*>/ /g' \
-		-e 's/&nbsp;/ /g' \
-		-e 's/&quot;/"/g' \
-		-e "s/&#39;/'/g" \
-		-e 's/&apos;/'"'"'/g' \
-		-e 's/&lt;/</g' \
-		-e 's/&gt;/>/g' \
-		-e 's/&amp;/\&/g' \
-		"$file" \
-	| tr -d '\r' \
-	| sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' \
-	| sed '/^$/d'
+	python3 - "$file" <<'PY'
+import html
+import re
+import sys
+
+with open(sys.argv[1], "r", errors="replace") as f:
+    s = f.read()
+
+s = re.sub(r"<br\s*/?\s*>", "\n", s, flags=re.I)
+s = re.sub(
+    r"</?(?:b|i|u|s|p|div|span|font|pre|code|table|thead|tbody|tr|td|th|a|img|"
+    r"strong|em|small|big|center|hr|ul|ol|li|style|script)\b[^>\n]*>",
+    " ",
+    s,
+    flags=re.I,
+)
+s = html.unescape(s).replace("\r\n", "\n").replace("\r", "\n")
+lines = []
+for line in s.split("\n"):
+    line = " ".join(line.split())
+    if line:
+        lines.append(line)
+sys.stdout.write("\n".join(lines) + ("\n" if lines else ""))
+PY
 }
 
 truncate_text () {
@@ -310,13 +329,16 @@ for (( i=1; i<=50; i++ )); do
 
 	if [[ $result -eq 0 ]]; then
 		SENT=$((SENT + 1))
-		log_msg "status=${STATUS} provider=${PROVIDER} profile=\"${NAME}\" result=ok"
 		if [[ "$DRY_RUN" == "true" ]]; then
 			echo "[dry-run] status=${STATUS} provider=${PROVIDER} profile=\"${NAME}\" ok"
+		else
+			log_msg "status=${STATUS} provider=${PROVIDER} profile=\"${NAME}\" result=ok"
 		fi
 	else
 		FAILED=$((FAILED + 1))
-		log_msg "status=${STATUS} provider=${PROVIDER} profile=\"${NAME}\" result=failed"
+		if [[ "$DRY_RUN" != "true" ]]; then
+			log_msg "status=${STATUS} provider=${PROVIDER} profile=\"${NAME}\" result=failed"
+		fi
 		echo "Notification failed: profile=\"${NAME}\" provider=${PROVIDER} (see ${LOG_FILE})" >&2
 	fi
 done
@@ -324,7 +346,7 @@ done
 if [[ $FAILED -gt 0 ]]; then
 	exit 1
 fi
-if [[ $SENT -eq 0 && $SKIPPED -eq 0 ]]; then
+if [[ $SENT -eq 0 && $SKIPPED -eq 0 && "$DRY_RUN" != "true" ]]; then
 	log_msg "status=${STATUS} result=no_profiles_configured"
 fi
 exit 0

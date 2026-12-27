@@ -1,7 +1,14 @@
-# Multi-Report External Notification Add-On configuration
+# Multi-Report External Notification Add-On configuration (BETA)
 #
 # Copy this file to multi_report_notify.conf (in the same directory as
 # multi_report_notify.sh) and uncomment/edit the profiles you want.
+#
+# Installation: copy both multi_report_notify.sh and this file into the same
+# directory as multi_report.txt manually.  Multi-Report's automatic update only
+# downloads the main script (and PDFs/changelog), not this add-on.
+#
+# This config file is sourced by bash; keep it writable only by root (chmod 600)
+# and don't put untrusted values in it.
 #
 # Enable the hook in multi_report_config.txt:
 #   External_Notification="enable"
@@ -26,10 +33,13 @@
 #Notify_1_MinSeverity="warning"
 
 # ---- ntfy ------------------------------------------------------------------
+# WARNING: on public ntfy.sh use a private/unguessable topic AND preferably an
+# access token; a guessable public topic exposes alert details (drive serials,
+# pool names, temps) to anyone subscribed to that topic.
 #Notify_2_Name="Phone (ntfy)"
 #Notify_2_Provider="ntfy"
 #Notify_2_URL="https://ntfy.sh"
-#Notify_2_Topic="my-truenas-alerts"
+#Notify_2_Topic="CHANGE-ME-private-unguessable-topic"
 #Notify_2_Token=""                 # optional Bearer access token for protected topics
 #Notify_2_Tags="warning,floppy_disk"
 #Notify_2_Priority="4"
